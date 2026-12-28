@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- S150：provider 默认权限（原厂清单，包名改成本模块实际使用的） -->
+<!-- EN: S150: provider default permissions (stock list, package name changed to what this module actually uses) -->
+<exceptions>
+    <exception package="com.dolby.daxservice.dolbyprovider">
+        <permission name="android.permission.BLUETOOTH_CONNECT" fixed="false"/>
+        <permission name="android.permission.READ_EXTERNAL_STORAGE" fixed="false"/>
+        <permission name="android.permission.WRITE_EXTERNAL_STORAGE" fixed="false"/>
+    </exception>
+</exceptions>

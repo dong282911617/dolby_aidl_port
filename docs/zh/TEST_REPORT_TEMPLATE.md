@@ -1,0 +1,11 @@
+# 测试回报模板（请先抹掉序列号、账号、IMEI、Wi-Fi 名等个人信息）
+- 机型 / SoC / ROM / Android 版本（含补丁级别）：
+- effect HAL 类型和版本（`service list | grep -i effect` 或 vintf manifest 里 android.hardware.audio.effect 的 format 与版本）：
+- 安装的变体（V2/V3/V4）与模块版本：
+- 刷入前机上是否有别的 Dolby/音效模块或 ROM 自带 Dolby：
+- 结果：效果是否出现在 `dumpsys media.audio_flinger`（`9d4921da-8225-4f29-aefa-39537a04bcaa`）：是/否
+- DAP 心跳（`logcat -d | grep 'DolbyDapAidl: hb ' | tail -3`）：
+- UI 开关/EQ 是否生效、是否有崩溃：
+- 冷启动 3 次是否一致；禁用/卸载是否还原：
+- 听感/异常描述：
+- 日志（已抹除个人信息的片段即可）：

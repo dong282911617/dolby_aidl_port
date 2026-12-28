@@ -1,0 +1,6 @@
+id=dolby_aidl_port
+name=Dolby DAP AIDL (GPro) A15-A18
+version=v3.9.8-v4final
+versionCode=30822
+author=Android
+description=GPro DS1 AIDL 效果 + 状态持久化 + 安装期门禁 + 工具文件齐全（A15-A18 通刷实验版）

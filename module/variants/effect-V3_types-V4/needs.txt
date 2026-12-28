@@ -1,0 +1,6 @@
+libbinder_ndk.so
+liblog.so
+libc.so
+libm.so
+libcutils.so
+libdl.so

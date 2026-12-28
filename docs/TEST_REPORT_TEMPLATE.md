@@ -1,0 +1,11 @@
+# Test report template (remove serial numbers, accounts, IMEI, Wi-Fi names and other personal data first)
+- Device / SoC / ROM / Android version (with patch level):
+- Effect HAL type and version (`service list | grep -i effect`, or the format and version of android.hardware.audio.effect in the vintf manifest):
+- Installed variant (V2/V3/V4) and module version:
+- Before flashing: any other Dolby/effect module or ROM-built-in Dolby present:
+- Result: does the effect appear in `dumpsys media.audio_flinger` (`9d4921da-8225-4f29-aefa-39537a04bcaa`): yes/no
+- DAP heartbeat (`logcat -d | grep 'DolbyDapAidl: hb ' | tail -3`):
+- Does the UI switch / EQ work, any crash:
+- Are 3 cold boots consistent; does disable/uninstall restore:
+- Sound impression / anomalies:
+- Logs (a snippet with personal data removed is enough):

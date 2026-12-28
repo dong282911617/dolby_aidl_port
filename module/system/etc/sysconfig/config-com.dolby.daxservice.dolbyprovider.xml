@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- S150：hidden-api 白名单（原厂清单，包名改成本模块实际使用的） -->
+<!-- EN: S150: hidden-api whitelist (stock list, package name changed to what this module actually uses) -->
+<config>
+    <hidden-api-whitelisted-app package="com.dolby.daxservice.dolbyprovider"/>
+</config>

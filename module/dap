@@ -1,0 +1,101 @@
+#!/system/bin/sh
+# dap —— Dolby 响度/参数调节（傻瓜版）
+# EN: dap — Dolby loudness/parameter tuning (simple edition)
+#
+#   dap                      看状态
+# EN:    dap                      show status
+#   dap 音乐 72              把「音乐」的响度改成 72
+# EN:    dap music 72             set the "music" loudness to 72
+#   dap 电影 80 / 游戏 64 / 智能 88 / 自定义 72
+# EN:    dap movie 80 / game 64 / smart 88 / custom 72
+#   dap 全部 72              5 档一起改
+# EN:    dap all 72               change all 5 profiles
+#   dap pk 音乐 160          只改「音乐」的削波阈值
+# EN:    dap pk music 160         change only the "music" clipping threshold
+#   dap pk 全部 176
+# EN:    dap pk all 176
+#   dap 目标 音乐 -448       只改「音乐」的响度目标（越负越安静）
+# EN:    dap target music -448   change only the "music" loudness target (more negative = quieter)
+#   dap 开关 音乐 1          音量调节器开(1)/关(0)
+# EN:    dap switch music 1      volume leveler on (1) / off (0)
+#   dap 原厂 音乐            该档回出厂（响度96/削波256/目标-320）
+# EN:    dap stock music         reset that profile to factory (loudness 96 / clipping 256 / target -320)
+#   dap 原厂 全部
+# EN:    dap stock all
+#   dap 生效                 重启 HAL
+# EN:    dap apply                restart the HAL
+#
+# 档位名 → 编号：智能=0 电影=1 音乐=2 自定义=3 游戏=4
+# EN: profile name -> number: smart=0 movie=1 music=2 custom=3 game=4
+set -u
+D=$(dirname "$(readlink -f "$0")")
+DB=/data/vendor/dolby/dax_sqlite3.db
+BIN=$D/dbset
+[ -x "$BIN" ] || { echo "缺 $BIN"; exit 1; }
+q() { "$BIN" "$DB" "$1" >/dev/null 2>&1; }
+
+id_of() {
+    case "$1" in
+        智能|智能音效|dynamic) echo 0 ;;
+        电影|movie) echo 1 ;;
+        音乐|music) echo 2 ;;
+        自定义|custom) echo 3 ;;
+        游戏|game) echo 4 ;;
+        全部|all) echo all ;;
+        *) echo "" ;;
+    esac
+}
+
+cond() {   # $1 = 档位名
+# EN: $1 = profile name
+    id=$(id_of "$1")
+    if [ -z "$id" ]; then echo ""; return; fi
+    if [ "$id" = "all" ]; then
+        echo "custom_name='custom' AND endpoint='speaker'"
+    else
+        echo "custom_name='custom' AND endpoint='speaker' AND profile_id='$id'"
+    fi
+}
+
+show() {
+    echo "档位      响度  削波  目标   调节器 环绕"
+    for n in 智能 电影 音乐 自定义 游戏; do
+        id=$(id_of "$n")
+        "$BIN" "$DB" "select '$n  '||volmax_boost||'    '||peak_value||'   '||volume_leveler_out_target||'  '||volume_leveler_enable||'   '||surround_boost from profile_endpoints where custom_name='custom' and endpoint='speaker' and profile_id='$id'" 2>/dev/null
+    done
+    echo
+    echo "现在活动的档位：$(content query --uri content://com.dolby.daxservice.dolbyprovider/3/status 2>/dev/null | sed 's/.*dolby_profile=//;s/ .*//')  （1电影 2音乐 4游戏 0智能 3自定义）"
+}
+
+setcol() {  # $1 列 $2 档位 $3 值
+# EN: $1 column, $2 profile, $3 value
+    W=$(cond "$2")
+    [ -n "$W" ] || { echo "档位要写：智能/电影/音乐/自定义/游戏/全部"; exit 2; }
+    q "UPDATE profile_endpoints SET $1='$3' WHERE $W" || { echo "写入失败"; exit 1; }
+    echo "[$2] $1 = $3  → 执行 dap 生效"
+}
+
+case "${1:-}" in
+""|看|状态|show) show ;;
+生效|hal) killall audiohalservice.qti 2>/dev/null && echo "HAL 已重启，10 秒后生效" ;;
+pk|削波)     setcol peak_value "$2" "$3" ;;
+环绕|srb)    setcol surround_boost "$2" "$3" ;;
+目标|vlout)  setcol volume_leveler_out_target "$2" "$3" ;;
+开关|vle)    setcol volume_leveler_enable "$2" "$3" ;;
+响度|vmb)    setcol volmax_boost "$2" "$3" ;;
+原厂|restore)
+    W=$(cond "${2:-全部}")
+    [ -n "$W" ] || { echo "用法: dap 原厂 [音乐|全部]"; exit 2; }
+    q "UPDATE profile_endpoints SET volmax_boost='96', peak_value='256', volume_leveler_out_target='-320', volume_leveler_enable='1' WHERE $W"
+    echo "[${2:-全部}] 已回出厂 → 执行 dap 生效"
+    ;;
+*)
+    if [ -n "$(id_of "$1")" ]; then    # 形如: dap 音乐 72
+    # EN: like: dap music 72
+        [ $# -ge 2 ] || { echo "用法: dap 音乐 72"; exit 2; }
+        setcol volmax_boost "$1" "$2"
+    else
+        echo "看不懂 '$1'。直接敲 dap 看用法。"
+    fi
+    ;;
+esac

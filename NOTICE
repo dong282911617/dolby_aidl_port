@@ -1,0 +1,33 @@
+dolby_aidl_port
+Copyright 2026 the dolby_aidl_port contributors
+
+This product includes software developed by the author(s) of this repository,
+licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party material
+--------------------
+1. AOSP (Android Open Source Project) headers and generated AIDL code under
+   `aidl-headers/`, `generated/` and `external/` are Copyright The Android Open
+   Source Project and are licensed under the Apache License, Version 2.0.
+   Their original license headers are kept in the files.
+
+2. NOT included in this repository (and must not be added to it):
+   - Dolby Laboratories libraries, firmware, tuning data and applications
+   - Motorola Mobility applications (e.g. MotoDolbyV3 / DolbyUI)
+   - LunarisDolby, or any other ROM's Dolby components
+   - Binary packages of the "Dolby Audio Moto G Pro" Magisk module by reiryuki
+   These are proprietary to their respective owners ("Dolby", "Dolby Audio",
+   "Motorola" and the double-D symbol are trademarks of their owners). Users must
+   obtain the original module package themselves, from its own distribution
+   channel, and are responsible for complying with the applicable licenses.
+
+3. Original module: "Dolby Audio Moto G Pro" by reiryuki (1.0.5 / 1.0.6). It is not
+   included here; users must obtain it from its own distribution channel. This port
+   builds on it, see `CREDITS.md`.
+
+4. `patch/` contains only small textual patches (diff) and scripts. They are
+   meant to be applied locally to files the user already has. They do not
+   contain complete third-party files.
+
+This project is not affiliated with, endorsed by, or sponsored by Dolby
+Laboratories, Motorola/Lenovo, reiryuki, or the LunarisDolby authors.

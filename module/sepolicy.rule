@@ -1,0 +1,46 @@
+# Dolby DAP AIDL 模块 SELinux 补充规则（KSU/Magisk 自动加载）
+# EN: Dolby DAP AIDL module SELinux supplementary rules (auto-loaded by KSU/Magisk)
+# 作用：让音频 HAL(hal_audio) 能读写 /data/vendor/dolby 与 /vendor/etc/dolby
+# EN: Purpose: let the audio HAL (hal_audio) read and write /data/vendor/dolby and /vendor/etc/dolby
+# 说明：某些厂商 ROM 默认 deny，会表现为「DsContext 建不起来 → 声音很小」。
+# EN: Note: some vendor ROMs deny by default, showing as "DsContext cannot be created -> sound very quiet".
+
+# 1) DMS 数据库与开关文件（/data/vendor/dolby）
+# EN: 1) DMS database and switch files (/data/vendor/dolby)
+allow hal_audio_default vendor_audio_data_file dir { create_file_perms };
+allow hal_audio_default vendor_audio_data_file file { create_file_perms };
+allow hal_audio_default vendor_audio_data_file lnk_file { create_file_perms };
+
+# 2) /vendor/etc/dolby（dax-default.xml / mode_*.txt）
+# EN: 2) /vendor/etc/dolby (dax-default.xml / mode_*.txt)
+allow hal_audio_default vendor_configs_file dir { search open read getattr };
+allow hal_audio_default vendor_configs_file file { getattr open read map };
+allow hal_audio_default vendor_configs_file lnk_file { getattr read };
+
+# 3) 常见别名域（不同 ROM 的 HAL 域命名不同，多写几条无害）
+# EN: 3) common alias domains (different ROMs name the HAL domain differently, extra rules are harmless)
+allow hal_audio vendor_configs_file file { getattr open read map };
+allow hal_audio vendor_audio_data_file file { create_file_perms };
+allow hal_audio_default vendor_file file { execute execute_no_trans };
+
+# 4) S202c：AIDL DMS 跨域服务发现（C 层参数通道）
+# EN: 4) S202c: AIDL DMS cross-domain service discovery (C-layer parameter channel)
+#    宿主进程是 audio HAL（hal_audio_default）。它要到 servicemanager 里
+# EN:    the host process is the audio HAL (hal_audio_default). It wants to
+#    find 我们的 AIDL 服务 dolby.dms.IDolbyDms/default。
+# EN:    find our AIDL service dolby.dms.IDolbyDms/default in servicemanager.
+#    该服务名在本机 service_contexts 里**没有专门类型** → 落成 default_android_service，
+# EN:    This service name has **no dedicated type** in this device's service_contexts -> falls into default_android_service,
+#    所以只能按 default_android_service 授权（实测 dmesg：
+# EN:    so it can only be granted as default_android_service (measured dmesg:
+#    avc: denied { find } ... scontext=u:r:hal_audio_default tcontext=u:object_r:default_android_service tclass=service_manager）。
+# EN:    avc: denied { find } ... scontext=u:r:hal_audio_default tcontext=u:object_r:default_android_service tclass=service_manager).
+#    另需 binder call/transfer：HAL 调服务、并把 ClientImpl 回调对象传给服务；
+# EN:    Also needs binder call/transfer: the HAL calls the service, and passes the ClientImpl callback object to the service;
+#    服务（u:r:ksu:s0）反向调回调对象。
+# EN:    the service (u:r:ksu:s0) calls the callback object back.
+allow hal_audio_default default_android_service service_manager find;
+allow hal_audio_default servicemanager binder call;
+allow hal_audio_default default_android_service binder { call transfer };
+allow hal_audio_default ksu binder { call transfer };
+allow ksu hal_audio_default binder { call transfer };

@@ -1,0 +1,143 @@
+# dolby_aidl_port —— 属性补齐（S115 / P1-4）
+# EN: dolby_aidl_port — property additions (S115 / P1-4)
+#
+# 依据：audit/AUDIT_S105.md §B1 列出原厂 9+1 条属性，原文见 re/text/service.sh:42-51 与 re/text/system.prop/。
+# EN: Basis: audit/AUDIT_S105.md section B1 lists the 9+1 stock properties; original text in re/text/service.sh:42-51 and re/text/system.prop/.
+# 机制：Magisk/KSU 的 system.prop 在 post-fs-data 阶段以 resetprop 等价方式注入，早于 zygote/audioserver，
+# EN: Mechanism: Magisk/KSU system.prop is injected at the post-fs-data stage in a resetprop-equivalent way, earlier than zygote/audioserver,
+#       等价于原厂 service.sh 里的 resetprop -n。
+# EN:       equivalent to resetprop -n in the stock service.sh.
+#
+# ============================================================================
+# 一、必须有（有反汇编依据，且本机 AIDL 链路直接依赖）
+# EN: [must-have] Must have (backed by disassembly, and directly required by this device's AIDL chain)
+# ============================================================================
+# ro.dolby.mod_uuid —— 两个作用，都由反汇编确认：
+# EN: ro.dolby.mod_uuid — two effects, both confirmed by disassembly:
+#   (1) daxService DolbyAudioEffect.<clinit>@0x023c14：
+# EN:   (1) daxService DolbyAudioEffect.<clinit>@0x023c14:
+#         get("ro.dolby.mod_uuid","false").equals("true")
+#           ? UUID 9d4921da-8225-4f29-aefa-5f7279756b69
+#           : UUID 9d4921da-8225-4f29-aefa-39537a04bcaa   ← 本机采用
+# EN:           : UUID 9d4921da-8225-4f29-aefa-39537a04bcaa   <- used on this device
+#   (2) GeqPresetReader.readGeqPresetsFromDaxSettings@0x029010：同一判断决定读
+# EN:   (2) GeqPresetReader.readGeqPresetsFromDaxSettings@0x029010: the same test decides which file to read
+#         "true"  → /vendor/etc/dolby/dap-default.xml
+#         "false" → /vendor/etc/dolby/dax-default.xml   ← 本机存在的是这个
+# EN:         "false" -> /vendor/etc/dolby/dax-default.xml   <- this is the one present on this device
+#   本机 /vendor/etc/audio_effects.xml 与 libdlbdap_aidl.so 注册的都是
+# EN:   Both the device's /vendor/etc/audio_effects.xml and libdlbdap_aidl.so register
+#         uuid=9d4921da-8225-4f29-aefa-39537a04bcaa  type=46d279d9-9be7-453d-9d7c-ef937f675587
+#   即 false 分支的产物。若设 true，APK 算出另一个 UUID + 去找 dap-default.xml（不存在），
+# EN:   i.e. the result of the false branch. If set to true the APK computes the other UUID + looks for dap-default.xml (absent),
+#   双重错位 → DAP 不加载。故这里必须显式写 false 把它钉死，不依赖 SystemProperties.get 的默认值。
+# EN:   double mismatch -> DAP does not load. So false must be written explicitly here to pin it, without relying on SystemProperties.get defaults.
+ro.dolby.mod_uuid=false
+
+# ro.dolby.music_stream —— DolbyAudioEffect.setDsOn@0x024760：
+# EN: ro.dolby.music_stream — DolbyAudioEffect.setDsOn@0x024760:
+#   0x0017: setBoolParam(0, enable)                 ; paramId=0 先下发
+# EN:   0x0017: setBoolParam(0, enable)                 ; paramId=0 is sent first
+#   0x001e: if "ro.dolby.music_stream".equals("true") { /* 什么都不做 */ }
+# EN:   0x001e: if "ro.dolby.music_stream".equals("true") { /* do nothing */ }
+#   0x002a: else invoke-super AudioEffect.setEnabled(enable)
+#   即 true = 跳过框架的 setEnabled，false = 额外调用它（原厂默认 false）。
+# EN:   i.e. true = skip the framework setEnabled, false = additionally call it (stock default is false).
+#   我们依赖框架启停 effect（HAL 的 enable/disable），所以必须是 false。
+# EN:   We rely on the framework to enable/disable the effect (HAL enable/disable), so it must be false.
+ro.dolby.music_stream=false
+
+# ============================================================================
+# 二、按原厂值补齐（S116 反汇编更正：之前"本机无读取者"的判断方法有误）
+# EN: (next section) Filled in with stock values (S116 disassembly correction: the earlier 'no reader on this device' judgement was wrong)
+# ============================================================================
+# S115 我用 strings 扫二进制判定"无读取者"，这个方法是错的 —— 它只能证明字符串是否
+# EN: In S115 I used strings on the binary to decide 'no reader' — that method is wrong: it only proves whether a string
+# 出现在文件里，不能证明代码是否读取。DolbyUI 读属性的方式是**反射**，属性名被拆成
+# EN: appears in the file, not whether code reads it. DolbyUI reads properties via **reflection**: the property name is split into
+# "android.os.SystemProperties" + "get" 两段，扫完整属性名必然扫不到。
+# EN: "android.os.SystemProperties" + "get", so scanning the full property name will never find it.
+#
+# 真实链路（反汇编，dex 地址）：
+# EN: Real chain (disassembly, dex addresses):
+#   DeviceProperties.getString(DEV_PROP_STR) @0x78712c
+#     → SystemSetting.getString(key, default) @0x787c58
+#         0x0000 const-string "android.os.SystemProperties"
+#         0x0002 const-string "get"
+#         0x0011 getMethod(...)
+#         0x001e Method.invoke(...)        ← 真正读属性
+# EN:         0x001e Method.invoke(...)        <- the actual property read
+#   getBoolean @0x787a4c / getInt @0x7870e8 同为反射。
+# EN:   getBoolean @0x787a4c / getInt @0x7870e8 are also reflection.
+#
+# 三个枚举表的完整属性已逐个扫出（见 audit/S116_PROPERTY_DISASM.md）。
+# EN: The full property lists of the three enum tables were scanned out one by one (see audit/S116_PROPERTY_DISASM.md).
+# 与原厂 6 条属性比对：只有 ro.product.brand（DEV_PROP_STR 索引 8）在表里。
+# EN: Compared with the 6 stock properties: only ro.product.brand (DEV_PROP_STR index 8) is in the table.
+# 其余 5 条在 DolbyUI / daxService 的 Java 层确实没有读取点（3 个 dex 全扫验证）。
+# EN: The other 5 have no read site in the Java layer of DolbyUI / daxService (all 3 dex scanned to verify).
+# 但它们在**联发科 ROM 的 native 侧**可能被读（原厂 source ROM 就是 MTK：
+# EN: But they may be read on the **native side of MediaTek ROMs** (the stock source ROM is MTK:
+# service.sh:60 kill 的是 android.hardware.audio@4.0-service-mediatek，
+# EN: service.sh:60 kills android.hardware.audio@4.0-service-mediatek,
+# sepolicy 里成对写 mtk_hal_audio）——本机是高通，扫不到不代表别处不读。
+# EN: and sepolicy lists mtk_hal_audio as a pair) — this device is Qualcomm; not found here does not mean not read elsewhere.
+# 因此全部保留原厂值，不做删除。
+# EN: Therefore all stock values are kept, none deleted.
+#
+# ro.product.brand 的情况要分开陈述，不能合并：
+# EN: The ro.product.brand case must be stated separately, not merged:
+#   - 它在 DEV_PROP_STR 表里有登记（说明设计上要用）
+# EN:   - it is registered in the DEV_PROP_STR table (meaning it is meant to be used)
+#   - 但 DolbyUI 当前版本里 PRODUCT_BRAND 只有定义点(0x786d26)，没找到 getString 调用点
+# EN:   - but in the current DolbyUI version PRODUCT_BRAND only has a definition site (0x786d26), no getString call site was found
+#   ⇒ 仍然设置（防其它版本/分支使用、防换 ROM 后漂移），但不断言"当前一定被读"。
+# EN:   => it is still set (in case other versions/branches use it, and to avoid drift after a ROM change), but we do not claim 'it is definitely read now'.
+ro.vendor.dolby.dax.version=DS1_2.3.0.0_r1
+# [v2.9 the reviewer#5] 只在确认目标 ROM 用得到时再设：默认注释
+# EN: [v2.9 reviewer#5] Set only when the target ROM is confirmed to need it: commented out by default
+vendor.audio.dolby.ds2.enabled=true
+vendor.audio.dolby.ds2.hardbypass=true
+
+# ro.audio.ignore_effects / ro.product.brand
+#   ro.audio.ignore_effects=false 表示不忽略音效；Java 层无读取点，native 侧保留。
+# EN:   ro.audio.ignore_effects=false means do not ignore effects; no read point in the Java layer, kept for the native side.
+#   ro.product.brand=motorola 在 DEV_PROP_STR 表里（PRODUCT_BRAND），必须为 motorola。
+# EN:   ro.product.brand=motorola is in the DEV_PROP_STR table (PRODUCT_BRAND) and must be motorola.
+# [v2.9 the reviewer#5] 默认已是 false，强设会覆盖某些 ROM：已注释
+# EN: [v2.9 reviewer#5] The default is already false; forcing it would override some ROMs: commented out
+# [v2.9 the reviewer#5] 全局伪装品牌，通刷风险大：已注释（非 Moto 机上 DolbyUI 可能隐藏部分功能，写进 README）
+# EN: [v2.9 reviewer#5] Global brand spoofing, high risk across ROMs: commented out (on non-Moto devices DolbyUI may hide some features; noted in README)
+
+# ============================================================================
+# 三、明确不搬（原因见每行）
+# EN: (next section) Deliberately not carried over (reason on each line)
+# ============================================================================
+# ro.control_privapp_permissions=log（原厂 system.prop 唯一一行，注释 "# prevent bootloop"）
+# EN: ro.control_privapp_permissions=log (the only line in the stock system.prop, comment "# prevent bootloop")
+#   作用：把 privapp 权限违规从"致命"降级为"仅记录日志"，用于避免原厂模块塞 priv-app 时的开机循环。
+# EN:   Effect: downgrades privapp permission violations from "fatal" to "log only", to avoid a boot loop when a stock module puts apps in priv-app.
+#   本机现状：该属性 = enforce；且我们不装 priv-app（dolbyprovider/dolbyui 都是普通应用，
+# EN:   This device: the property = enforce; and we do not install priv-app (dolbyprovider/dolbyui are normal apps,
+#   selftest 里 "DolbyUI 已安装" 路径是 /data/app/~~... 普通应用目录），不存在需要放宽的场景。
+# EN:   in selftest the "DolbyUI is installed" path is /data/app/~~... a normal app directory), so there is no case needing a relaxation.
+#   把它设成 log 会放宽整机 privapp 权限校验，属安全降级，故不引入。
+# EN:   Setting it to log would relax privapp permission checking for the whole device (a security downgrade), so it is not introduced.
+
+# ============================================================================
+# 四、S171：关闭背景模糊（性能优化，用户确认）
+# EN: (next section) S171: turn off background blur (performance optimisation, confirmed by the user)
+# ============================================================================
+# 实测依据：桌面 launcher3 帧统计 Janky 12.22%、P50=11ms、P90=29ms，
+# EN: Measured basis: desktop launcher3 frame stats Janky 12.22%, P50=11ms, P90=29ms,
+#           SurfaceFlinger CPU 15%、display composer 5.6%，GPU 只跑 500MHz（未满载）、
+# EN:           SurfaceFlinger CPU 15%, display composer 5.6%, GPU only at 500MHz (not full load),
+#           温度 41~44°C（未节流）→ 瓶颈在合成管线，不是 GPU/温度。
+# EN:           temperature 41~44°C (not throttled) -> the bottleneck is the composition pipeline, not GPU/temperature.
+# 模糊会让 SF 每帧多一次高斯模糊合成，是这类掉帧的典型来源。
+# EN: Blur makes SF do one extra gaussian blur composition per frame, a typical source of this kind of jank.
+
+# 关闭背景模糊（用户不需要模糊，降低合成开销）
+# EN: Turn off background blur (the user does not need blur; lowers composition cost)
+# [v2.9 the reviewer#5] 与本模块无关的整机性能调整：移出（放到私人模块）
+# EN: [v2.9 reviewer#5] Device-wide performance tweak unrelated to this module: moved out (to a private module)

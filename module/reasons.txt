@@ -1,0 +1,15 @@
+# SKIPPED_REASON 取值登记（make_zip 校验项 8：所有脚本里的 reason 都必须在此登记）
+# 格式：<reason>  <说明>
+
+hidl_effect_hal        effect HAL 不是 AIDL（service list 无 audio.effect.IFactory），本方案不支持
+no_effect_hal_proc     找不到加载 /vendor/lib64/soundfx 的 */bin/hw 进程
+arm32_no_hidl          effect HAL 是 32 位（本方案只有 64 位外壳，32 位无完整 DMS）
+no_aidl_variant        没有 ≤ 目标版本的 variant（vendor/system 都没有 effect-V*-ndk.so，或版本更低）
+missing_dep:<lib>      DAP 链库缺失（冒号后是缺失的库名）
+vendor_not_overlayable 没有模块系统，无法覆盖 /vendor
+xml_owned_by:<path>    audio_effects.xml 被未知模块占用（已知历史模块不计入，由 B7 disable）
+page_size_16k          16 KB 页内核且原厂库对齐不足（E9）
+runtime_unhealthy      启动保护触发：连续两次启动未写 boot_ok，或 HAL 反复崩溃
+merge_failed           audio_effects 合并失败（无可用源或合并后无 DAP）
+gate_unknown           hal_gate.sh 未输出 GATE=（脚本没跑起来）
+force_skip             测试用强制 SKIP（GATE_FORCE_REASON）

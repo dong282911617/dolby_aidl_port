@@ -1,0 +1,274 @@
+--- a/com/dolby/daxservice/DaxService.smali
++++ b/com/dolby/daxservice/DaxService.smali
+@@ -32,6 +31,0 @@
+-.field private mDms:Lvendor/dolby/hardware/dms/V1_0/IDms;
+-
+-.field private mDmsClient:Lvendor/dolby/hardware/dms/V1_0/IDmsCallbacks;
+-
+-.field private mDmsDeathRecipient:Landroid/os/IHwBinder$DeathRecipient;
+-
+@@ -105,4 +99 @@
+-    .line 355
+-    new-instance v0, Lcom/dolby/daxservice/DaxService$3;
+-
+-    invoke-direct {v0, p0}, Lcom/dolby/daxservice/DaxService$3;-><init>(Lcom/dolby/daxservice/DaxService;)V
++    # V109: HIDL DeathRecipient 已移除
+@@ -110,8 +101 @@
+-    iput-object v0, p0, Lcom/dolby/daxservice/DaxService;->mDmsDeathRecipient:Landroid/os/IHwBinder$DeathRecipient;
+-
+-    .line 365
+-    new-instance v0, Lcom/dolby/daxservice/DaxService$4;
+-
+-    invoke-direct {v0, p0}, Lcom/dolby/daxservice/DaxService$4;-><init>(Lcom/dolby/daxservice/DaxService;)V
+-
+-    iput-object v0, p0, Lcom/dolby/daxservice/DaxService;->mDmsClient:Lvendor/dolby/hardware/dms/V1_0/IDmsCallbacks;
++    # V107: HIDL IDmsCallbacks 客户端已移除
+@@ -652,3 +636 @@
+-    .registers 6
+-
+-    monitor-enter p0
++    .registers 3
+@@ -656 +638,3 @@
+-    :try_start_1
++    # V105-S1: 去 HIDL（本机无 IDms，A18 亦无 /dev/hwbinder）
++    # 原厂: IDms.getService() -> linkToDeath -> registerClient -> onDmsServiceInitialized
++    # 改为: 直接 onDmsServiceInitialized（其内部 mDms==null 分支只记日志）
+@@ -659 +643 @@
+-    const-string v1, "initDolbyHidlClient()"
++    const-string v1, "initDolbyHidlClient: V105 no-HIDL, skip IDms"
+@@ -661 +644,0 @@
+-    .line 395
+@@ -663,41 +645,0 @@
+-    :try_end_8
+-    .catchall {:try_start_1 .. :try_end_8} :catchall_66
+-
+-    const/4 v0, 0x0
+-
+-    .line 400
+-    :try_start_9
+-    invoke-static {}, Lvendor/dolby/hardware/dms/V1_0/IDms;->getService()Lvendor/dolby/hardware/dms/V1_0/IDms;
+-
+-    move-result-object v1
+-
+-    iput-object v1, p0, Lcom/dolby/daxservice/DaxService;->mDms:Lvendor/dolby/hardware/dms/V1_0/IDms;
+-    :try_end_f
+-    .catch Ljava/lang/Exception; {:try_start_9 .. :try_end_f} :catch_10
+-    .catchall {:try_start_9 .. :try_end_f} :catchall_66
+-
+-    goto :goto_1b
+-
+-    :catch_10
+-    move-exception v1
+-
+-    :try_start_11
+-    const-string v2, "DaxService"
+-
+-    const-string v3, "initDolbyHidlClient, unable to initiaze service. Unexpected error on connecting to service"
+-
+-    .line 402
+-    invoke-static {v2, v3, v1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+-
+-    const/4 v1, 0x0
+-
+-    .line 404
+-    iput-object v1, p0, Lcom/dolby/daxservice/DaxService;->mDms:Lvendor/dolby/hardware/dms/V1_0/IDms;
+-
+-    .line 406
+-    :goto_1b
+-    iget-object v1, p0, Lcom/dolby/daxservice/DaxService;->mDms:Lvendor/dolby/hardware/dms/V1_0/IDms;
+-
+-    if-eqz v1, :cond_45
+-
+-    const-string v1, "DaxService"
+@@ -705,36 +646,0 @@
+-    const-string v2, "initDolbyHidlClient, register native listeners"
+-
+-    .line 407
+-    invoke-static {v1, v2}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+-
+-    .line 408
+-    iget-object v1, p0, Lcom/dolby/daxservice/DaxService;->mDms:Lvendor/dolby/hardware/dms/V1_0/IDms;
+-
+-    iget-object v2, p0, Lcom/dolby/daxservice/DaxService;->mDmsDeathRecipient:Landroid/os/IHwBinder$DeathRecipient;
+-
+-    iget-object v3, p0, Lcom/dolby/daxservice/DaxService;->mDmsClient:Lvendor/dolby/hardware/dms/V1_0/IDmsCallbacks;
+-
+-    invoke-virtual {v3}, Ljava/lang/Object;->hashCode()I
+-
+-    move-result v3
+-
+-    int-to-long v3, v3
+-
+-    invoke-interface {v1, v2, v3, v4}, Lvendor/dolby/hardware/dms/V1_0/IDms;->linkToDeath(Landroid/os/IHwBinder$DeathRecipient;J)Z
+-
+-    .line 409
+-    iget-object v1, p0, Lcom/dolby/daxservice/DaxService;->mDms:Lvendor/dolby/hardware/dms/V1_0/IDms;
+-
+-    iget-object v2, p0, Lcom/dolby/daxservice/DaxService;->mDmsClient:Lvendor/dolby/hardware/dms/V1_0/IDmsCallbacks;
+-
+-    const/4 v3, 0x3
+-
+-    .line 410
+-    invoke-virtual {v2}, Ljava/lang/Object;->hashCode()I
+-
+-    move-result v4
+-
+-    .line 409
+-    invoke-interface {v1, v2, v3, v4}, Lvendor/dolby/hardware/dms/V1_0/IDms;->registerClient(Lvendor/dolby/hardware/dms/V1_0/IDmsCallbacks;II)V
+-
+-    .line 412
+@@ -745,44 +650,0 @@
+-    goto :goto_64
+-
+-    :cond_45
+-    const-string v1, "DaxService"
+-
+-    const-string v2, "initDolbyHidlClient, failed to init HIDL Dolby client.IDms is null"
+-
+-    .line 416
+-    invoke-static {v1, v2}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+-    :try_end_4c
+-    .catch Ljava/lang/Exception; {:try_start_11 .. :try_end_4c} :catch_4d
+-    .catchall {:try_start_11 .. :try_end_4c} :catchall_66
+-
+-    goto :goto_64
+-
+-    :catch_4d
+-    move-exception v1
+-
+-    :try_start_4e
+-    const-string v2, "DaxService"
+-
+-    .line 420
+-    new-instance v3, Ljava/lang/StringBuilder;
+-
+-    invoke-direct {v3}, Ljava/lang/StringBuilder;-><init>()V
+-
+-    const-string v4, "initDolbyHidlClient, failed to init HIDL Dolby client: "
+-
+-    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+-
+-    invoke-virtual {v3, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+-
+-    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+-
+-    move-result-object v1
+-
+-    invoke-static {v2, v1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+-    :try_end_64
+-    .catchall {:try_start_4e .. :try_end_64} :catchall_66
+-
+-    .line 422
+-    :goto_64
+-    monitor-exit p0
+-
+@@ -790,7 +651,0 @@
+-
+-    :catchall_66
+-    move-exception v0
+-
+-    monitor-exit p0
+-
+-    throw v0
+@@ -1078,2 +933,2 @@
+-    .line 550
+-    iget-object v1, p0, Lcom/dolby/daxservice/DaxService;->mDms:Lvendor/dolby/hardware/dms/V1_0/IDms;
++    # V107: 彻底去 HIDL（IDms 相关类已从 dex 删除）
++    const-string v1, "onDmsServiceInitialized, Dolby native service is null (V107: default on)"
+@@ -1081,4 +936,2 @@
+-    if-eqz v1, :cond_25
+-
+-    .line 551
+-    invoke-interface {v1}, Lvendor/dolby/hardware/dms/V1_0/IDms;->getDapEnabled()Z
++    .line 558
++    invoke-static {v0, v1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+@@ -1086 +939,2 @@
+-    move-result v1
++    .line 559
++    const/4 v1, 0x1
+@@ -1088 +941,0 @@
+-    .line 553
+@@ -1093,16 +945,0 @@
+-    if-nez v1, :cond_2a
+-
+-    const-string v1, "onDmsServiceInitialized, unable to update Dolby state. Dolby audio effect is out of control"
+-
+-    .line 554
+-    invoke-static {v0, v1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+-
+-    goto :goto_2a
+-
+-    :cond_25
+-    const-string v1, "onDmsServiceInitialized, unable to update Dolby state. Dolby native service is null"
+-
+-    .line 558
+-    invoke-static {v0, v1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;)I
+-
+-    .line 563
+@@ -1126,0 +964,5 @@
++    # V107-S1 偏离#2：原厂靠 HIDL DMS 回灌参数；本机无 DMS → restart_dolby 之后主动 load
++    iget v0, p0, Lcom/dolby/daxservice/DaxService;->mUserId:I
++
++    invoke-direct {p0, v0}, Lcom/dolby/daxservice/DaxService;->loadDaxSettingsForUser(I)V
++
+@@ -1373 +1215 @@
+-    .registers 6
++    .registers 2
+@@ -1377 +1219 @@
+-    const-string v1, "releaseDmsClient()"
++    const-string v1, "releaseDmsClient() [V107: no HIDL, nothing to release]"
+@@ -1379 +1220,0 @@
+-    .line 343
+@@ -1382,52 +1222,0 @@
+-    .line 345
+-    iget-object v1, p0, Lcom/dolby/daxservice/DaxService;->mDms:Lvendor/dolby/hardware/dms/V1_0/IDms;
+-
+-    if-eqz v1, :cond_34
+-
+-    iget-object v2, p0, Lcom/dolby/daxservice/DaxService;->mDmsClient:Lvendor/dolby/hardware/dms/V1_0/IDmsCallbacks;
+-
+-    if-eqz v2, :cond_34
+-
+-    const/4 v3, 0x3
+-
+-    .line 347
+-    :try_start_10
+-    invoke-virtual {v2}, Ljava/lang/Object;->hashCode()I
+-
+-    move-result v4
+-
+-    invoke-interface {v1, v2, v3, v4}, Lvendor/dolby/hardware/dms/V1_0/IDms;->unregisterClient(Lvendor/dolby/hardware/dms/V1_0/IDmsCallbacks;II)V
+-
+-    .line 348
+-    iget-object v1, p0, Lcom/dolby/daxservice/DaxService;->mDms:Lvendor/dolby/hardware/dms/V1_0/IDms;
+-
+-    iget-object p0, p0, Lcom/dolby/daxservice/DaxService;->mDmsDeathRecipient:Landroid/os/IHwBinder$DeathRecipient;
+-
+-    invoke-interface {v1, p0}, Lvendor/dolby/hardware/dms/V1_0/IDms;->unlinkToDeath(Landroid/os/IHwBinder$DeathRecipient;)Z
+-    :try_end_1e
+-    .catchall {:try_start_10 .. :try_end_1e} :catchall_1f
+-
+-    goto :goto_34
+-
+-    :catchall_1f
+-    move-exception p0
+-
+-    .line 350
+-    new-instance v1, Ljava/lang/StringBuilder;
+-
+-    invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
+-
+-    const-string v2, "releaseDmsClient, error on releasing listeners to native service. Error: "
+-
+-    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+-
+-    invoke-virtual {v1, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+-
+-    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+-
+-    move-result-object p0
+-
+-    invoke-static {v0, p0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
+-
+-    :cond_34
+-    :goto_34
