@@ -107,6 +107,11 @@ effect-V<N>_types-<M>
 
 - 现役链路（HAL ↔ audioflinger ↔ 垫片 ↔ 引擎）**已无 hwbinder 传输**。
 - 历史保留的 HIDL 符号垫片仅作符号提供者（`libhidlbdlb.so`），不做实际 HIDL 调用。
+- G100 实测（2026-12-28）：`libswdap`、`libgpro_ds_serv`、`libdlbdap_aidl`、`vendor.dolby.hardware.dms@1.0`（及 `-impl`）、
+  `libdmsiface`、`libgpro_paramstore`、`libgpro_pg`、`libhidlbdlb` 的传递依赖闭包里都没有 `libhidlbase`、`libhwbinder`、
+  `libhidltransport`；音频 HAL 进程映射它们只是因为 HAL 自己的 HIDL 部分。`lib_provision.sh` 里还留着对它们的历史条目
+  （平台缺库时才补）；源码构建不带这些库，所以那些条目在那里什么也不做。`libutils` 仍然需要。
+- 未测试：平台已移除这些库或 HIDL 音频 HAL 的设备（例如未来的 Android 版本）。链路不使用 hwbinder，所以不依赖 hwbinder 设备节点。
 - **不做 HIDL → AIDL 二进制改写**：原厂 DSP/DMS 库以机器码形式存在，改写需完整重写业务层，
   风险与收益不成比例；当前垫片方案已在 G100 上跑通并验收。
 

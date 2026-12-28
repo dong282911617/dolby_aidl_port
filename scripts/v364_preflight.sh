@@ -23,10 +23,4 @@ ls /vendor/lib64/ 2>/dev/null | grep -E 'android.hardware.audio.effect.*ndk' | s
 w "audio_effects 配置文件:"; ls /vendor/etc/audio_effects* /vendor/etc/audio/*/audio_effects* /vendor/etc/audio/audio_effects* 2>/dev/null
 w "已有杜比包:"; pm list packages 2>/dev/null | grep -i -E 'dolby|dax'
 w "SELinux: $(getenforce)"
-# libhidlbase.so（平台库）：Android 15+ 的 /system/lib64 里应自带；不存在就判"不要刷"，原因写清楚
-if [ -e /system/lib64/libhidlbase.so ] || [ -e /vendor/lib64/libhidlbase.so ]; then
-  w "[OK] libhidlbase.so 存在（$(ls /system/lib64/libhidlbase.so /vendor/lib64/libhidlbase.so 2>/dev/null | tr '\n' ' ')）"
-else
-  w "[不支持] 找不到 libhidlbase.so（/system/lib64 与 /vendor/lib64 都没有）。本模块不含该库，缺它不要刷。"; ok=0
-fi
 [ $ok = 1 ] && w "== 结论: 满足基本条件（仍属【未验证机型】，刷前请备份、保留救砖手段）==" || w "== 结论: 不满足基本条件，请不要刷 =="

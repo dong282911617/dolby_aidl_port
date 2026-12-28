@@ -79,7 +79,6 @@
 - 先备份，留好救援路径（第三方 recovery 或能进 fastboot）。
 
 1. 先跑 `scripts/v364_preflight.sh`。设备不合格就别刷。
-   预检还会查 `/system/lib64/libhidlbase.so`（Android 15+ 自带的平台库）；没有就判不合格——不要刷。
 2. 走模块安装器。不要手工 `pm install`；非要做的话，得 `chcon u:object_r:apk_data_file:s0` 那个 APK。
 3. 如果已经装了**同名但签名不同**的包，先 `pm uninstall --user 0 <包名>`，否则 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`。
 4. **开机后等约 4 分钟再打开 Dolby UI。** 更早可能闪退或没有效果。这是初始化时序，不是故障。

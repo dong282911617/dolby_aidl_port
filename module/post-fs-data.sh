@@ -55,8 +55,8 @@ fi
 # EN: Logic follows the stock customize.sh check_function / find_file:
 #   系统有且符号齐全 → 完全不动；缺库或缺符号 → 用模块自带版补进去。
 # EN:   system has it and all symbols are present -> touch nothing; library or symbol missing -> fill in the module's own copy.
-# 目标：A18+ 即使系统移除 libhidlbase，libswdap 仍能从 /vendor/lib64 解析到自带的那份。
-# EN: Goal: on A18+ even if the system removes libhidlbase, libswdap can still resolve the bundled copy from /vendor/lib64.
+# 说明：历史遗留逻辑。本模块自己的库不依赖 libhidlbase / libhwbinder / libhidltransport（见 docs/TECHNICAL.md §6），libutils 那条仍然需要。
+# EN: Note: legacy logic. The module's own libraries do not depend on libhidlbase / libhwbinder / libhidltransport (see docs/TECHNICAL.md §6); the libutils entry is still needed.
 if [ -f "$MODDIR/lib_provision.sh" ]; then
   sh "$MODDIR/lib_provision.sh" --apply >> "$LOG" 2>&1
   log "lib_provision 完成（详见上段）"

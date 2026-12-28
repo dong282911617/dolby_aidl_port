@@ -107,6 +107,13 @@ Evidence: `v327/C327_GEN.txt`, `v327/C328_GATE.txt`, `v324/C330_PACK.txt`
 
 - The active chain (HAL ↔ audioflinger ↔ shim ↔ engine) **no longer uses hwbinder transport**.
 - The HIDL symbols kept historically are only symbol providers (`libhidlbdlb.so`), making no real HIDL calls.
+- Measured on the G100 (2026-12-28): the transitive NEEDED closure of `libswdap`, `libgpro_ds_serv`, `libdlbdap_aidl`,
+  `vendor.dolby.hardware.dms@1.0` (and `-impl`), `libdmsiface`, `libgpro_paramstore`, `libgpro_pg` and `libhidlbdlb` reaches
+  none of `libhidlbase`, `libhwbinder`, `libhidltransport`. The audio HAL process maps them only for its own HIDL parts.
+  `lib_provision.sh` still has legacy entries for them (fill in only when the platform lacks the library); source builds do not
+  ship them, so those entries do nothing there. `libutils` is still needed.
+- Not tested: a device whose platform has removed those libraries or the HIDL audio HAL (for example a future Android release).
+  The chain does not use hwbinder, so it does not depend on the hwbinder device node.
 - **No HIDL → AIDL binary rewriting**: the original DSP/DMS libraries exist as machine code; rewriting them would mean
   rewriting the whole business layer, with risk out of proportion to benefit. The current shim approach has been run and accepted on the G100.
 

@@ -77,8 +77,6 @@ Diagnostic scripts write to `/sdcard/dolby-port/` and read from `/sdcard/Downloa
 - Back up first and keep a recovery path (custom recovery, or access to fastboot).
 
 1. Run `scripts/v364_preflight.sh` first. If it says the device does not qualify, do not flash.
-   The preflight also checks `/system/lib64/libhidlbase.so` (a platform library that Android 15+
-   ships); if it is missing, the device is reported as not qualified — do not flash.
 2. Install through the module installer. Do not `pm install` by hand; if you must, `chcon u:object_r:apk_data_file:s0` the APK.
 3. If an app with the same package name but a different signature is already installed, `pm uninstall --user 0 <package>` first, otherwise you get `INSTALL_FAILED_UPDATE_INCOMPATIBLE`.
 4. **Wait about 4 minutes after boot before opening the Dolby UI.** Earlier, it may crash or show no effect. This is initialisation timing, not a fault.
