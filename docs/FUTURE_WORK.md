@@ -58,3 +58,24 @@ Truly "zero HIDL" would require changing `libdmshal.so` or replacing it with an 
 - If the community ever picks this up: start with a read-only feasibility check (whether the DAX3 engine accepts the DS1
   parameter IDs); stop if they do not match. If they match, open a separate branch and leave v4final alone; acceptance
   uses the same A/B method against a stock G75, wording "no difference found"; rollback is simply going back to v4final.
+
+## 5. "X shim" (remove libdmsiface and impl_p as well): not pursued
+
+Idea: besides the self-written `libhidlbdlb.so` (the "Y shim", in use), also drop the stock
+`libdmsiface.so` and `impl_p.so` and write one library that exports only the symbols still needed.
+
+Read-only measurements on the G100 (2026-12-29):
+
+- `libdmsiface.so` exports 214 symbols (the `IDms` / `IDmsCallbacks` interfaces, `BnHwDms` / `BpHwDms`,
+  HIDL helpers, vtables and typeinfo); `impl_p.so` exports 43 (`implementation::Dms`, `DmsCallbacks`).
+- `impl_p.so` imports 22 `dms@1.0` symbols, of which 20 are virtual functions of `IDms` /
+  `IDmsCallbacks`. A replacement must reproduce vtable slot order and typeinfo exactly, and without
+  source this can only be inferred from disassembly.
+- `impl_p.so` also calls 17 `DolbyManagerService::*` methods exported by `libgpro_ds_serv.so`. These stay
+  in the stock library and would be called by the replacement, not replaced.
+- The module's own libraries already do not reach `libhidlbase`, `libhwbinder` or `libhidltransport`
+  (see `docs/TECHNICAL.md` §6), so X would only remove two stock files.
+
+Decision: not pursued. The gain is two fewer files; the risk is a wrong vtable layout, which shows up as
+crashes, an idle DMS or no gain. The Y shim keeps the stock layouts untouched. If someone tries it anyway:
+start with the vtable and typeinfo question, keep v4final untouched, and test with a full A/B comparison.
