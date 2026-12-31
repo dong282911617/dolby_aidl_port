@@ -1,94 +1,111 @@
 #!/system/bin/sh
-# v3.9.7 dolby_guard.sh —— HAL 被重拉后杜比效果丢失的自动恢复（只重启 daxservice）
-# EN: v3.9.7 dolby_guard.sh — auto-recover the lost Dolby effect after the HAL is relaunched (restarts daxservice only)
-# 机制（V230 真机坐实）：音频 HAL 崩溃重拉 → 新 HAL 里没有 Dolby 效果 → daxservice 握旧句柄，
-# EN: Mechanism (V230 confirmed on device): the audio HAL crashes and relaunches -> the new HAL has no Dolby effect -> daxservice holds the old handle,
-#   所有参数读写 -7 → 没有杜比音、界面点 EQ 闪退。重启 daxservice 即可重建。
-# EN:    all parameter reads/writes give -7 -> no Dolby sound, UI crashes when tapping EQ. Restarting daxservice rebuilds it.
-# 判据（须同时成立，且连续 2 次轮询）：
-# EN: Criterion (all must hold, and on 2 consecutive polls):
-#   1) HAL 进程的启动时刻 晚于 daxservice 进程（daxservice 是在旧 HAL 时代起的）
-# EN:    1) the HAL process start time is later than the daxservice process (daxservice started in the old HAL's era)
-#   2) audio_policy 里没有 DAP/Dolby 效果
-# EN:    2) audio_policy has no DAP/Dolby effect
-#   3) HAL 已稳定运行 ≥ 30 秒（给 daxservice 自行重建的机会）
-# EN:    3) the HAL has been running stably >= 30 seconds (give daxservice a chance to rebuild by itself)
-# 动作：kill -9 daxservice 一次（系统 1 秒内自动拉起）。冷却 120 秒，每次开机最多 6 次。
-# EN: Action: kill -9 daxservice once (the system restarts it within 1 second). Cooldown 120 seconds, at most 6 times per boot.
+# rev2 dolby_guard.sh —— 杜比效果失效（DAP 句柄死亡）的自动恢复
+# EN: rev2 dolby_guard.sh — auto-recovery when the Dolby effect is lost (dead DAP handle)
+# 机制（V230、V401 真机坐实）：音频 HAL 单独崩溃重拉（AudioFlinger 没死）→ 新 HAL 里没有 DAP →
+# EN: Mechanism (confirmed on device in V230 and V401): the audio HAL crashes and is relaunched alone (AudioFlinger survives) -> the new HAL has no DAP ->
+#   daxservice 握着旧句柄，所有参数读写返回 -7（ERROR_DEAD_OBJECT）→ 没有杜比音、界面进入即闪退。
+# EN:   daxservice keeps the old handle, every parameter read/write returns -7 (ERROR_DEAD_OBJECT) -> no Dolby sound, the UI crashes on opening.
+#   原厂只在 AudioFlinger 死亡时才发 audio_server_restarted 广播让 DaxService 重建 effect，HAL 单独死亡没人发。
+# EN:   The stock app sends the audio_server_restarted broadcast (DaxService then rebuilds the effect) only when AudioFlinger dies; nobody sends it when the HAL dies alone.
+# 判据：用户可见的症状本身 —— provider 的 /3/status 返回 dolby_profile=-1，或 eq_gain 查询抛异常。
+# EN: Criterion: the user-visible symptom itself — provider /3/status returns dolby_profile=-1, or the eq_gain query throws.
+#   连续 3 次轮询都异常且开机已满 3 分钟才动手（避开开机早期的正常空窗）。
+# EN:   Act only after 3 consecutive bad polls and at least 3 minutes of uptime (avoids the normal early-boot gap).
+# 动作：第一步发原厂同一条广播（audio_server_restarted）；20 秒内仍异常，第二步 kill -9 daxservice（系统自动拉起）。
+# EN: Action: step 1 sends the same stock broadcast (audio_server_restarted); if still bad after 20 seconds, step 2 kill -9 daxservice (the system relaunches it).
+#   限频：滚动 1 小时最多 6 次；失败后冷却 5 分钟再试；不会永久退出。
+# EN:   Rate limit: at most 6 actions per rolling hour; after a failure cool down 5 minutes and retry; never exits permanently.
 # 不碰：HAL / audioserver / 界面 / KernelSU 任何设置 / 手机重启。
 # EN: Untouched: HAL / audioserver / UI / any KernelSU setting / phone reboot.
-MODDIR=${0%/*}
-LOG=$MODDIR/guard.log
-RUN=$MODDIR/run
+MODDIR=${MODDIR:-${0%/*}}
+LOG=${GUARD_LOG:-$MODDIR/guard.log}
+RUN=${GUARD_RUN:-$MODDIR/run}
 PROCROOT=${PROCROOT:-/proc}         # 仅供离线测试替换
 # EN: for offline test replacement only
-POLL=${GUARD_POLL:-10}              # 仅供离线测试替换
+POLL=${GUARD_POLL:-15}              # 仅供离线测试替换
 # EN: for offline test replacement only
-MAXN=6; COOL=120; STABLE=30
+MINUP=${GUARD_MINUP:-180}           # 开机多少秒之后才判断；仅供离线测试替换
+# EN: seconds of uptime before judging; for offline test replacement only
 DAX=com.dolby.daxservice
+U=content://com.dolby.daxservice.dolbyprovider/3
+BADN=3; MAXH=6; COOLFAIL=300
 log() { echo "$(date '+%m-%d %H:%M:%S') $*" >> "$LOG" 2>/dev/null; }
-[ -f "$MODDIR/SKIPPED_REASON" ] && exit 0
-[ -f "$MODDIR/disable" ] && exit 0
+[ -f "$MODDIR/SKIPPED_REASON" ] && { log "存在 SKIPPED_REASON，守护不启动"; exit 0; }
+# EN: SKIPPED_REASON exists, guard not started
+[ -f "$MODDIR/disable" ] && { log "模块已禁用，守护不启动"; exit 0; }
+# EN: module disabled, guard not started
 mkdir -p "$RUN" 2>/dev/null
-# 单实例
-# EN: single instance
+# 单实例：旧 pid 必须真的是本脚本（pid 会在重启后被别的进程/线程复用，只看 /proc/pid 存在会误判而静默退出）
+# EN: single instance: the old pid must really be this script (pids are reused after a reboot by other processes/threads; checking only that /proc/pid exists misfires and exits silently)
+is_guard() { [ -n "$1" ] && [ "$1" != "$$" ] && tr '\0' ' ' < "$PROCROOT/$1/cmdline" 2>/dev/null | grep -q 'dolby_guard'; }
 if [ -f "$RUN/guard.pid" ]; then
-  op=$(cat "$RUN/guard.pid" 2>/dev/null | tr -dc '0-9')
-  [ -n "$op" ] && [ "$op" != "$$" ] && [ -d "$PROCROOT/$op" ] && kill -0 "$op" 2>/dev/null && exit 0
+  op=$(tr -dc '0-9' < "$RUN/guard.pid" 2>/dev/null)
+  if is_guard "$op"; then log "已有守护实例 pid=$op，本实例退出"; exit 0; fi
 fi
 echo $$ > "$RUN/guard.pid"
 # 日志只保留最近 200 行
 # EN: log keeps only the last 200 lines
 [ -f "$LOG" ] && tail -n 200 "$LOG" > "$LOG.t" 2>/dev/null && cat "$LOG.t" > "$LOG" 2>/dev/null; rm -f "$LOG.t"
-log "=== dolby_guard start pid=$$ ==="
+log "=== dolby_guard rev2 start pid=$$ ==="
 
-starttime() {   # $1=pid → 启动时刻(节拍)；失败输出空
-# EN: $1=pid -> start time (ticks); empty on failure
-  sed 's/.*) //' "$PROCROOT/$1/stat" 2>/dev/null | cut -d' ' -f20
-}
-find_hal_pid() {
-  for _fp in $(ps -A -o pid,args 2>/dev/null | awk '$2 ~ /\/bin\/hw\/.*audio/ && $2 !~ /logcat/ {print $1}'); do
-    grep -q "/soundfx/" "$PROCROOT/$_fp/maps" 2>/dev/null && { echo "$_fp"; return 0; }
-  done
-  _fp=$(pidof audiohalservice.qti 2>/dev/null | cut -d' ' -f1)
-  [ -n "$_fp" ] && { echo "$_fp"; return 0; }
+# 只在状态变化时写日志，避免刷屏
+# EN: log only when the state changes, to avoid flooding
+LASTNOTE=""
+note() { [ "$1" = "$LASTNOTE" ] || { log "$1"; LASTNOTE="$1"; }; }
+uptime_s() { cut -d. -f1 /proc/uptime 2>/dev/null; }
+flinger_effects() { dumpsys media.audio_flinger 2>/dev/null | grep -ac 'Effect ID'; }
+# 症状探测：返回 0 = 异常（DAP 失效），1 = 正常
+# EN: symptom probe: returns 0 = bad (DAP lost), 1 = fine
+prov_bad() {
+  s=$(content query --user 0 --uri "$U/status" 2>&1)
+  case "$s" in *dolby_profile=-1*|*Exception*|*"Unexpected error"*|*"Error"*|"") return 0;; esac
+  e=$(content query --user 0 --uri "$U/profile/eq_gain/2" 2>&1)
+  case "$e" in *Exception*|*"Unexpected error"*|*"Error"*) return 0;; esac
   return 1
 }
-dap_present() { dumpsys media.audio_policy 2>/dev/null | grep -a 'Effect ID' | grep -aqiE 'DAP|Dolby'; }
+dax_pid() { pidof $DAX 2>/dev/null | cut -d' ' -f1; }
+hal_pid() { pidof audiohalservice.qti 2>/dev/null | cut -d' ' -f1; }
 
 i=0
-while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ] && [ $i -lt 120 ]; do sleep 2; i=$((i+1)); done
-sleep 30
-n=0; hits=0; last=-$COOL
+if [ -z "${GUARD_NOBOOT:-}" ]; then
+  while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ] && [ $i -lt 120 ]; do sleep 2; i=$((i+1)); done
+fi
+bad=0; hist=""; cool_until=0; okhal=""
 while :; do
   sleep "$POLL"
   { [ -f "$MODDIR/disable" ] || [ ! -f "$MODDIR/module.prop" ]; } && { log "模块被禁用或已卸载，退出"; exit 0; }
-  [ "$n" -ge "$MAXN" ] && { log "本次开机已恢复 $n 次，达上限，守护退出"; exit 0; }
-  dp=$(pidof $DAX 2>/dev/null | cut -d' ' -f1); [ -n "$dp" ] || { hits=0; continue; }
-  hp=$(find_hal_pid) || { hits=0; continue; }
-  ds=$(starttime "$dp"); hs=$(starttime "$hp")
-  [ -n "$ds" ] && [ -n "$hs" ] || { hits=0; continue; }
-  [ "$hs" -gt "$ds" ] || { hits=0; continue; }            # HAL 不比 daxservice 新 → 正常
-# EN: HAL is not newer than daxservice -> normal
-  up=$(cut -d. -f1 /proc/uptime 2>/dev/null); [ -n "$up" ] || up=0
-  [ $((up - hs / 100)) -ge "$STABLE" ] || continue        # HAL 还没稳定 30 秒
-# EN: the HAL is not yet stable for 30 seconds
-  dap_present && { hits=0; continue; }                    # 效果在 → 正常
-# EN: the effect is present -> normal
-  hits=$((hits+1))
-  [ "$hits" -ge 2 ] || continue                           # 连续 2 次
-# EN: 2 consecutive times
-  now=$up
-  [ $((now - last)) -ge "$COOL" ] || continue
-  log "!! 检测到 HAL(pid=$hp,start=$hs) 比 daxservice(pid=$dp,start=$ds) 新，且 audio_policy 无 DAP → 重启 daxservice"
+  up=$(uptime_s); [ -n "$up" ] || up=0
+  [ "$up" -ge "$MINUP" ] || { note "等待开机满 ${MINUP}s（uptime=$up）"; continue; }
+  dp=$(dax_pid); [ -n "$dp" ] || { bad=0; note "daxservice 未运行"; continue; }
+  hp=$(hal_pid); [ -n "$hp" ] || { bad=0; note "HAL 未运行（重拉中）"; continue; }
+  # 便宜的快路径：HAL 没换过、flinger 里有 effect → 视为正常，不去 content query
+  # EN: cheap fast path: the HAL has not changed and the flinger has an effect -> treat as fine, skip the content query
+  if [ "$hp" = "$okhal" ] && [ "$(flinger_effects)" -ge 1 ] 2>/dev/null; then bad=0; note "正常（HAL pid=$hp）"; continue; fi
+  if prov_bad; then
+    bad=$((bad+1)); note "provider 异常（连续 $bad 次，HAL pid=$hp，daxservice pid=$dp）"
+  else
+    bad=0; okhal=$hp; note "正常（provider 可用，HAL pid=$hp）"; continue
+  fi
+  [ "$bad" -ge "$BADN" ] || continue
+  [ "$up" -ge "$cool_until" ] || { note "冷却中（到 uptime=$cool_until）"; continue; }
+  # 滚动 1 小时限频
+  # EN: rolling 1-hour rate limit
+  cnt=0; keep=""; for t in $hist; do [ $((up - t)) -lt 3600 ] && { cnt=$((cnt+1)); keep="$keep $t"; }; done; hist=$keep
+  [ "$cnt" -lt "$MAXH" ] || { note "近 1 小时已动作 $cnt 次，达上限，暂不再动作"; continue; }
+  hist="$hist $up"
+  log "!! DAP 失效（HAL pid=$hp，daxservice pid=$dp）→ 第一步：发送 audio_server_restarted 广播"
+  am broadcast --user 0 -a audio_server_restarted >/dev/null 2>&1
+  w=0; ok=0; while [ $w -lt 20 ]; do sleep 2; w=$((w+2)); prov_bad || { ok=1; break; }; done
+  if [ $ok = 1 ]; then log "恢复成功（广播，${w}s）"; bad=0; okhal=$hp; continue; fi
+  log "广播后 20s 仍异常 → 第二步：kill -9 daxservice pid=$dp"
   kill -9 "$dp" 2>/dev/null
-  n=$((n+1)); last=$now; hits=0
   w=0; np=""
-  while [ $w -lt 30 ]; do
-    sleep 1; w=$((w+1)); np=$(pidof $DAX 2>/dev/null | cut -d' ' -f1)
-    [ -n "$np" ] && [ "$np" != "$dp" ] && break
-  done
+  while [ $w -lt 30 ]; do sleep 1; w=$((w+1)); np=$(dax_pid); [ -n "$np" ] && [ "$np" != "$dp" ] && break; done
   sleep 15
-  if dap_present; then log "恢复成功：daxservice 新 pid=${np:-?}，audio_policy 已见 DAP（第 $n 次）"
-  else log "恢复后仍未见 DAP（新 pid=${np:-?}，第 $n 次）→ 本次不再继续判断 30 分钟以免循环"; sleep 1800; fi
+  if prov_bad; then
+    log "恢复失败（新 daxservice pid=${np:-?}）→ 冷却 ${COOLFAIL}s 后重试"; cool_until=$((up + COOLFAIL))
+  else
+    log "恢复成功（kill daxservice，新 pid=${np:-?}）"; okhal=$(hal_pid)
+  fi
+  bad=0
 done

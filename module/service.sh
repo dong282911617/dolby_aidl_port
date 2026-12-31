@@ -636,8 +636,11 @@ fi
 # EN: ---- v3.9.6: detect "Dolby app cannot see module files" (KernelSU uninstalled the module) and UI mono race; detect/notify only, change no KSU setting ----
 [ -f "$MODDIR/umount_check.sh" ] && setsid sh "$MODDIR/umount_check.sh" >/dev/null 2>&1 &
 
-# ---- v3.9.7：HAL 被重拉后杜比效果丢失的守护（只重启 daxservice；有冷却与次数上限）----
-# EN: ---- v3.9.7: guard for losing the Dolby effect after the HAL is relaunched (only restarts daxservice; has cooldown and count cap) ----
+# ---- v3.9.9：杜比效果失效守护（先发 audio_server_restarted 广播，无效再重启 daxservice；有冷却与次数上限）----
+# EN: ---- v3.9.9: guard for a lost Dolby effect (first send the audio_server_restarted broadcast, then restart daxservice if that fails; with cooldown and count cap) ----
+# 旧 pid 文件可能跨开机残留（pid 被别的进程复用）；新守护自己会校验 cmdline，这里再清一次作双保险
+# EN: a stale pid file can survive a reboot (pid reused by another process); the new guard verifies cmdline itself, this extra rm is belt-and-braces
+rm -f "$MODDIR/run/guard.pid" 2>/dev/null
 [ -f "$MODDIR/dolby_guard.sh" ] && setsid sh "$MODDIR/dolby_guard.sh" >/dev/null 2>&1 &
 
 # ---- v3.9.8 隔离模式：让位 ROM 的 DMS 服务；屏蔽系统自带杜比应用（开机后 pm 可用时重试，幂等）----

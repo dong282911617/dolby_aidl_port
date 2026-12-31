@@ -26,8 +26,8 @@
 # EN:    3) smali to recompile the dex (stop on error, never swallow errors)
 #   4) 重打 APK，并把 AndroidManifest.xml 的 2 个属性按名改掉：
 # EN:    4) repack the APK and change 2 attributes of AndroidManifest.xml by name:
-#      versionCode 50100 -> 50106；application persistent 0xFFFFFFFF -> 1
-# EN:       versionCode 50100 -> 50106; application persistent 0xFFFFFFFF -> 1
+#      versionCode 50100 -> 50107；application persistent 0xFFFFFFFF -> 1
+# EN:       versionCode 50100 -> 50107; application persistent 0xFFFFFFFF -> 1
 #      （按属性名解析，不写死偏移；每个属性必须恰好命中 1 处，否则报错）
 # EN:       (resolve by attribute name, never hard-code offsets; each attribute must match exactly 1 place, otherwise error)
 #   5) 不签名 —— 使用者用 apksigner 自己签
@@ -85,6 +85,27 @@ if [ "$GOT" != "$EXPECT_SHA" ]; then
   exit 4
 fi
 cd "$HERE"
+
+# 2b) 看门狗广播权限串修正（v3.9.9）：原厂 AudioServerWatchDog 发 audio_server_restarted 时要求接收方持有
+#     com.dolby.permission.DAXSERVICE，但该权限在本机无人声明（daxservice 自己声明并持有的是 dolby.permission.DAXSERVICE），
+#     广播被系统静默丢弃，原厂的"audioserver 重启后重建 DAP"从未执行。这里把权限串改成 daxservice 自己声明的那个。
+#     必须恰好命中 1 处，否则报错停下。
+# EN: 2b) watchdog broadcast permission fix (v3.9.9): the stock AudioServerWatchDog sends audio_server_restarted requiring receivers to hold
+# EN:     com.dolby.permission.DAXSERVICE, but nobody declares it on the device (daxservice declares and holds dolby.permission.DAXSERVICE),
+# EN:     so the system silently drops the broadcast and the stock "rebuild DAP after audioserver restart" never runs. Change the string to the one daxservice declares.
+# EN:     Must match exactly 1 place, otherwise stop with an error.
+echo "== 2b) 修正看门狗广播权限串"
+python3 - "$WORK/smali/com/dolby/daxservice/AudioServerWatchDog.smali" <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p, encoding='utf-8').read()
+old = '"com.dolby.permission.DAXSERVICE"'
+new = '"dolby.permission.DAXSERVICE"'
+n = t.count(old)
+assert n == 1, '期望恰好 1 处 %s，实际 %d 处' % (old, n)
+open(p, 'w', encoding='utf-8').write(t.replace(old, new))
+print('  AudioServerWatchDog.smali: %s -> %s' % (old, new))
+PY
 
 echo "== 3) smali 回编 dex（不吞错误）"
 "$SMALI" a -o "$WORK/classes.dex" "$WORK/smali"
@@ -151,11 +172,11 @@ for k in ('versionCode', 'persistent'):
     print(f'  {k}: {hits[k]}')
 vc_pos, vc_dt, vc_val = hits['versionCode'][0]
 pe_pos, pe_dt, pe_val = hits['persistent'][0]
-print(f'  versionCode 现 {vc_val} (dtype {vc_dt:#x}) -> 50106')
+print(f'  versionCode 现 {vc_val} (dtype {vc_dt:#x}) -> 50107')
 print(f'  persistent  现 {pe_val:#x} (dtype {pe_dt:#x}) -> 1')
 if vc_val != 50100:
     raise SystemExit(f'!! versionCode 不是 50100（是 {vc_val}），可能不是原厂 1.0.6')
-struct.pack_into('<I', m, vc_pos, 50106)
+struct.pack_into('<I', m, vc_pos, 50107)
 struct.pack_into('<I', m, pe_pos, 1)
 
 zo = zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED)

@@ -83,7 +83,7 @@ Repository sources were tidied (tool names removed; English comments added next 
 | 70a | `dbseed.sh` | d | 1301 | `ee737752a85c4eb20649dbc5ed453200c590d5a59d2972512926fa5258104c58` | 自写辅助脚本：库缺失或 0 字节时，用 dbset 按 dbfiles/dax_schema.sql 建空表 |
 | 71 | `dbset` | d | 1443392 | `860d49d199346b06069a39be158ebc0c2b445548161bee9626f92a7455e25016` | 自写脚本/配置/模板（文本）；（SQLite 3.46.0 官方 CLI；tools/build_dbset.sh 从 sqlite.org 重建） |
 | 72 | `disabled_modules.txt` | d | 0 | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` | 空文件（运行时占位；md5 与 .gitkeep 相同，故被原厂匹配命中）；module/ 或 docs/（自写，仓库内） |
-| 73 | `dolby_guard.sh` | d | 5276 | `c5bf970860a8257f75aa58a7f8c74b9ec949c4a4415d04d164374e12fcbd57ce` | 自写脚本/配置/模板（文本）；module/ 或 docs/（自写，仓库内） |
+| 73 | `dolby_guard.sh` | d | 7448 | `7a7c8f9f9d2b6162f979473d8ae1e33767b7688b2b4d232cab64aa141791e553` | 自写脚本/配置/模板（文本）；module/ 或 docs/（自写，仓库内） |
 | 74 | `dolby_install.sh` | d | 3833 | `adab41e7ab3e9e6ecd4b4e16e0e67f1bbe1a864122e077cb6e3f31323b932c43` | 自写脚本/配置/模板（文本）；module/ 或 docs/（自写，仓库内） | ；v4final 源码第 1 次整理：仅注释改动（去掉工具名），运行逻辑与终版相同
 | 75 | `dolby_selfcheck.sh` | d | 3926 | `ca0b14bd3c631e8e00ec56d555d92faecdab45fa1e3086b54d0ca8131d767886` | 自写脚本/配置/模板（文本）；module/ 或 docs/（自写，仓库内） |
 | 76 | `dolby_snap.sh` | d | 1671 | `19c29b7190cc8319a0204587e87588173d7fb3378a4adf8c4a1f594c7030b0e3` | 自写脚本/配置/模板（文本）；module/ 或 docs/（自写，仓库内） |

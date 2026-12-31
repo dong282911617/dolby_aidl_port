@@ -306,6 +306,19 @@ Priority 100，Ctrl yes）出现在 17:38:39，即开机约 1 小时后。故**�
 
 ---
 
+## ⑱ 音频 HAL 单独死亡 → 杜比 UI 闪退/一直"加载"（`dolby_guard.sh` 自动恢复）
+
+**现象（2026-12-31 出现过一次）**：打开杜比 UI 闪退；provider 报 `DolbyAudioEffect: set/get parameter error: -7`（`ERROR_DEAD_OBJECT`）。
+**原因**：`audiohalservice.qti` 死掉重启，AudioFlinger 没死；DAP 效果没有重建，`daxservice` 手里是死句柄。原厂只监听 AudioFlinger 的死亡（`AudioServerWatchDog` → 广播 `audio_server_restarted`），不监听 HAL 单独死亡。HAL 崩溃本身：同一台机器 7 天内（2026-12-25 至 12-31）4 份 tombstone 是同一条指令——`libbinder_ndk` 的 `AIBinder_getUserData` 读到已被释放/清零的 AIBinder 对象（虚表指针为 0）；上游是系统 `audio.core` 桩 3 次（`IStreamOut_onTransact`、`onDump`×2）和 `audio.effect` 1 次（`IEffect_onTransact`）。四次崩溃栈上都没有我们库的帧，库的 BuildId 与设备一致，所以不是 ABI 不匹配；但**没有找到是谁释放了这个对象**，也没有证明不装本模块就不会发生。12-31 20:40 那次是开机约 60 秒时 `audioserver` 对 HAL 的 `dump` 调用（`dump_from_audioserver`）。
+**"原厂恢复流程一直没跑"的根因（2026-12-31 对照实验查明）**：在这台 ROM 上杀音频 HAL，`audioserver` 确实会重启，原厂 `AudioServerWatchDog` 也确实发了 `audio_server_restarted`——但它带着接收方权限 `com.dolby.permission.DAXSERVICE`，而这条权限**全机无人声明**（daxservice 声明并持有的是少了 `com.` 前缀的 `dolby.permission.DAXSERVICE`）。系统会把这种广播静默丢弃（日志里没有 "Permission Denial"），所以原厂"重建 DAP 效果"的代码从未执行。健康态对照：不带权限 → 送达、重建成功；`--receiver-permission com.dolby.permission.DAXSERVICE` → **未送达**；`--receiver-permission dolby.permission.DAXSERVICE` → 送达、重建成功。原厂系统里大概率由别处声明了这条权限，我们的包没有带过来。
+**修复（v3.9.9，`patch/apply_patch.sh` 第 2b 步）**：把看门狗的权限串改成 daxservice 自己声明并持有的 `dolby.permission.DAXSERVICE`；打补丁后的 daxService versionCode 变为 50107。`dolby_guard.sh` 保留，作为最后一道保险。
+**真机验证（G100，2026-12-31）**：换上打过补丁的 daxService（50107）、暂停守护后，`kill -9` 音频 HAL → `audioserver` 和 HAL 重启 → 第一个 8 秒采样时 DAP 效果就已回来（Effect 数 2、`dolby_profile=2`、`eq_gain` 正常），并在 90 秒内一直保持，没有手动广播，也没有守护出手。同样的测试在未修权限串的 50106 上 3 分钟都没恢复。另有一个自然样本：开机约 60 秒时音频 HAL 崩溃一次（`audio.core` 的 `onDump` 里 `AIBinder_getUserData` 空指针，即 HAL 被 dump 时；不在我们的库里），也被原厂的重建流程恢复。未直接观察到的一点：50107 这次抓取里 `DaxService` 接收器自己的日志行是空的（原因未知），所以"广播送达"是由 A/B 对比推断的，不是在日志里看到的。
+**模块现在的做法**：`dolby_guard.sh`（rev2）轮询 provider（`/3/status`、`/3/profile/eq_gain/2`）；连续 3 次异常（且开机满 3 分钟）后，先发原厂广播 `audio_server_restarted`；20 秒内无效才 kill `daxservice`（由模块重新拉起）。滚动 1 小时最多 6 次，恢复失败冷却 5 分钟，不会永久退出，每次启动/退出原因都写 `guard.log`。
+**真机验证（G100，2026-12-31）**：`kill -9` 音频 HAL → provider 异常 → 3 次 → 广播 → 2 秒恢复（kill 后约 54 秒）；DAP 效果回来，`dolby_profile=2`，`eq_gain` 正常，输出增益约 16–20 倍，`dsp=1 broken=0`。第二步"kill daxservice"在健康系统上没有走到（更早一次尝试走到了，但当时系统被另一个无关故障弄坏，不能当作该步骤的有效测试）。
+**遇到时**：等约 1 分钟；仍不恢复可手动 `am broadcast --user 0 -a audio_server_restarted`，效果相同。
+
+---
+
 ## ⑰ 参数库（`dax_sqlite3.db`）不随仓库发布——没有它会怎样、现在怎么办
 
 仓库里**不**放任何调音数据库：`dax_sqlite3.db`（61440 B）是 Dolby/Motorola 的专有调音数据
